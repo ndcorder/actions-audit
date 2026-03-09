@@ -1,0 +1,41 @@
+name: "Actions Audit"
+description: "Scan GitHub Actions workflows for security risks"
+author: "Nicolas Corder"
+
+inputs:
+  directory:
+    description: "Directory to scan"
+    required: false
+    default: "."
+  severity:
+    description: "Minimum severity to report (critical, high, medium, low, info)"
+    required: false
+    default: ""
+  format:
+    description: "Output format (text, json, sarif, markdown)"
+    required: false
+    default: "text"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install actions-audit
+      shell: bash
+      run: pip install actions-audit
+    - name: Run scan
+      shell: bash
+      run: |
+        ARGS="scan ${{ inputs.directory }}"
+        if [ -n "${{ inputs.severity }}" ]; then
+          ARGS="$ARGS --severity ${{ inputs.severity }}"
+        fi
+        ARGS="$ARGS --format ${{ inputs.format }}"
+        actions-audit $ARGS
+
+branding:
+  icon: "shield"
+  color: "red"
