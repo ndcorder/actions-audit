@@ -1,0 +1,59 @@
+[project]
+name = "actions-audit"
+version = "0.1.0"
+description = "Scan your GitHub Actions workflows for security risks before attackers do."
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "Nicolas Corder", email = "ndcorder@pm.me" }
+]
+requires-python = ">=3.10"
+keywords = ["github-actions", "security", "audit", "ci-cd", "supply-chain"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "httpx>=0.28.1",
+    "pyyaml>=6.0.3",
+    "rich>=14.3.3",
+    "typer>=0.24.1",
+]
+
+[project.scripts]
+actions-audit = "actions_audit.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/ndcorder/actions-audit"
+Repository = "https://github.com/ndcorder/actions-audit"
+Issues = "https://github.com/ndcorder/actions-audit/issues"
+
+[build-system]
+requires = ["uv_build>=0.10.2,<0.11.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.15.5",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--tb=short"
