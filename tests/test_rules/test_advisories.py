@@ -54,6 +54,13 @@ def test_version_matches_lte():
     assert not _version_matches("3.7.0", ["<=3.6.0"])
 
 
+def test_version_matches_lte_multidigit():
+    """Regression: lexicographic comparison treated 3.10 < 3.6 as True."""
+    assert not _version_matches("3.10.0", ["<=3.6.0"])
+    assert _version_matches("3.10.0", ["<=3.10.0"])
+    assert _version_matches("3.10.0", ["<=3.11.0"])
+
+
 def test_version_matches_exact():
     assert _version_matches("v39", ["v39"])
     assert not _version_matches("v46", ["v39"])

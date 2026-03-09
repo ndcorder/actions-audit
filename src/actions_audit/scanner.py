@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from actions_audit.github_api import GitHubClient
 from actions_audit.models import Finding, Severity, Workflow
 from actions_audit.parser import parse_workflow
 from actions_audit.rules.registry import get_all_rules
+
+logger = logging.getLogger(__name__)
 
 
 def discover_workflows(directory: Path) -> list[Path]:
@@ -33,7 +36,8 @@ def scan_workflow(
         try:
             rule_findings = rule(workflow)
             findings.extend(rule_findings)
-        except Exception:
+        except Exception as e:
+            logger.warning("Rule %s failed on %s: %s", rule.__name__, workflow.path, e)
             continue
 
     if min_severity is not None:
@@ -56,7 +60,8 @@ def scan_directory(
     for path in paths:
         try:
             workflow = parse_workflow(path)
-        except Exception:
+        except Exception as e:
+            logger.warning("Failed to parse %s: %s", path, e)
             continue
         findings = scan_workflow(workflow, client=client, min_severity=min_severity)
         all_findings.extend(findings)

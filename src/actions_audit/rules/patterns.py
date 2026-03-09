@@ -116,7 +116,7 @@ def _check_workflow_run_abuse(workflow: Workflow, findings: list[Finding]) -> No
             if "completed" in types or not types:
                 for job in workflow.jobs:
                     for step in job.steps:
-                        if step.uses and "artifact" in (step.uses or "").lower():
+                        if step.uses and "artifact" in step.uses.lower():
                             findings.append(
                                 Finding(
                                     rule_id=RuleID.WORKFLOW_RUN_ABUSE,

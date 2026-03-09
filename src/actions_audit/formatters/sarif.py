@@ -39,7 +39,7 @@ def format_sarif(findings: list[Finding]) -> str:
             "locations": [
                 {
                     "physicalLocation": {
-                        "artifactLocation": {"uri": str(f.file)},
+                        "artifactLocation": {"uri": f.file.as_posix()},
                         "region": {"startLine": max(f.line, 1)},
                     }
                 }

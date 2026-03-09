@@ -14,25 +14,40 @@ ADVISORIES_FILE = Path(__file__).parent.parent / "advisories" / "data" / "adviso
 def _load_advisories() -> list[dict]:
     if not ADVISORIES_FILE.exists():
         return []
-    with open(ADVISORIES_FILE) as f:
+    with open(ADVISORIES_FILE, encoding="utf-8") as f:
         data = yaml.safe_load(f)
     return data if isinstance(data, list) else []
+
+
+def _parse_version_tuple(v: str) -> tuple[int, ...] | None:
+    """Try to parse a version string into a tuple of ints for comparison."""
+    v = v.lstrip("v")
+    parts = v.split(".")
+    try:
+        return tuple(int(p) for p in parts)
+    except ValueError:
+        return None
 
 
 def _version_matches(ref: str, affected_versions: list[str]) -> bool:
     """Check if a ref matches any of the affected version patterns."""
     for pattern in affected_versions:
         if pattern.startswith("<="):
-            # Simple version comparison: strip prefix 'v' and compare
-            threshold = pattern[2:].lstrip("v")
-            ref_clean = ref.lstrip("v")
-            if ref_clean == threshold or ref_clean < threshold:
-                return True
+            threshold = _parse_version_tuple(pattern[2:])
+            ref_tuple = _parse_version_tuple(ref)
+            if threshold is not None and ref_tuple is not None:
+                if ref_tuple <= threshold:
+                    return True
+            else:
+                # Fall back to string comparison for non-semver
+                if ref.lstrip("v") == pattern[2:].lstrip("v"):
+                    return True
         elif pattern.startswith("<"):
-            threshold = pattern[1:].lstrip("v")
-            ref_clean = ref.lstrip("v")
-            if ref_clean < threshold:
-                return True
+            threshold = _parse_version_tuple(pattern[1:])
+            ref_tuple = _parse_version_tuple(ref)
+            if threshold is not None and ref_tuple is not None:
+                if ref_tuple < threshold:
+                    return True
         elif ref == pattern or ref == f"v{pattern}" or ref.lstrip("v") == pattern.lstrip("v"):
             return True
     return False

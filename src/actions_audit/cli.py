@@ -54,6 +54,9 @@ def scan(
     client: GitHubClient | None = None
     if not no_network:
         client = GitHubClient()
+    elif fix:
+        console.print("[yellow]Warning: --fix requires network access. Ignoring --fix.[/yellow]")
+        fix = False
 
     all_findings = []
     for path in paths:

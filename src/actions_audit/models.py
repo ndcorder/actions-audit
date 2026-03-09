@@ -123,5 +123,5 @@ class Workflow:
         if isinstance(self.on, list):
             return set(self.on)
         if isinstance(self.on, dict):
-            return set(self.on.keys())
+            return {k for k in self.on.keys() if k != "__line__"}
         return set()

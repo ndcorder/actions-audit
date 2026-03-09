@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from functools import lru_cache
 
 import httpx
 
@@ -45,7 +44,6 @@ class GitHubClient:
             pass
         return None
 
-    @lru_cache(maxsize=256)
     def is_verified_org(self, owner: str) -> bool:
         """Check if an org is verified on GitHub."""
         data = self._get(f"/orgs/{owner}")
