@@ -1,0 +1,34 @@
+- action: actions/checkout
+  cve: CVE-2023-49292
+  description: "Arbitrary code execution via crafted git config in checkout action"
+  severity: high
+  affected_versions:
+    - "<=3.6.0"
+    - v3
+    - v2
+    - v1
+  fixed_version: "v4.1.1 or later (pinned SHA)"
+
+- action: tj-actions/changed-files
+  cve: CVE-2025-30066
+  description: "Supply chain compromise - malicious code injected into action"
+  severity: critical
+  affected_versions:
+    - v35
+    - v36
+    - v37
+    - v38
+    - v39
+    - v40
+    - v41
+    - v44
+    - v44.5.1
+  fixed_version: "v45.0.1 or later (pinned SHA)"
+
+- action: reviewdog/action-setup
+  cve: CVE-2025-30154
+  description: "Supply chain compromise via malicious release tag"
+  severity: critical
+  affected_versions:
+    - v1
+  fixed_version: "Pin to verified SHA hash"
