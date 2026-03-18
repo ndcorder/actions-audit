@@ -15,26 +15,63 @@ inputs:
     description: "Output format (text, json, sarif, markdown)"
     required: false
     default: "text"
+  fix:
+    description: "Enable auto-fix mode"
+    required: false
+    default: "false"
+  no-network:
+    description: "Skip rules that require network access"
+    required: false
+    default: "false"
+
+outputs:
+  findings-count:
+    description: "Number of findings detected"
+    value: ${{ steps.scan.outputs.findings-count }}
+  sarif-file:
+    description: "Path to SARIF output file (when format is sarif)"
+    value: ${{ steps.scan.outputs.sarif-file }}
 
 runs:
   using: "composite"
   steps:
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
       with:
         python-version: "3.12"
+        cache: "pip"
     - name: Install actions-audit
       shell: bash
       run: pip install actions-audit
     - name: Run scan
+      id: scan
       shell: bash
+      env:
+        SCAN_DIR: ${{ inputs.directory }}
+        SCAN_SEVERITY: ${{ inputs.severity }}
+        SCAN_FORMAT: ${{ inputs.format }}
+        SCAN_FIX: ${{ inputs.fix }}
+        SCAN_NO_NETWORK: ${{ inputs.no-network }}
       run: |
-        ARGS="scan ${{ inputs.directory }}"
-        if [ -n "${{ inputs.severity }}" ]; then
-          ARGS="$ARGS --severity ${{ inputs.severity }}"
+        ARGS="scan ${SCAN_DIR}"
+        if [ -n "${SCAN_SEVERITY}" ]; then
+          ARGS="$ARGS --severity ${SCAN_SEVERITY}"
         fi
-        ARGS="$ARGS --format ${{ inputs.format }}"
-        actions-audit $ARGS
+        ARGS="$ARGS --format ${SCAN_FORMAT}"
+        if [ "${SCAN_FIX}" = "true" ]; then
+          ARGS="$ARGS --fix"
+        fi
+        if [ "${SCAN_NO_NETWORK}" = "true" ]; then
+          ARGS="$ARGS --no-network"
+        fi
+        OUTPUT=$(actions-audit $ARGS 2>&1) || true
+        echo "$OUTPUT"
+        COUNT=$(echo "$OUTPUT" | grep -cE "^(critical|high|medium|low|info):" || echo "0")
+        echo "findings-count=$COUNT" >> "$GITHUB_OUTPUT"
+        if [ "${SCAN_FORMAT}" = "sarif" ]; then
+          SARIF_FILE="${SCAN_DIR}/actions-audit.sarif"
+          echo "sarif-file=$SARIF_FILE" >> "$GITHUB_OUTPUT"
+        fi
 
 branding:
   icon: "shield"

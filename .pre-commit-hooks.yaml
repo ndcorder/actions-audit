@@ -1,8 +1,16 @@
 - id: actions-audit
-  name: actions-audit
+  name: Scan GitHub Actions workflows
   description: Scan GitHub Actions workflows for security risks
-  entry: actions-audit scan --no-network
+  entry: actions-audit scan
   language: python
-  files: \.github/workflows/.*\.(yml|yaml)$
+  files: '\.github/workflows/.*\.(yml|yaml)$'
   types: [yaml]
-  additional_dependencies: []
+  args: ["--no-network"]
+
+- id: actions-audit-fix
+  name: Scan and fix GitHub Actions workflows
+  description: Scan and auto-fix GitHub Actions workflows for security risks
+  entry: actions-audit scan --fix
+  language: python
+  files: '\.github/workflows/.*\.(yml|yaml)$'
+  types: [yaml]
