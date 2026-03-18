@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from actions_audit.models import Finding
+from actions_audit.models import Finding, Severity
 
 
 def format_json(findings: list[Finding]) -> str:
@@ -23,4 +23,10 @@ def format_json(findings: list[Finding]) -> str:
         if f.fix_suggestion:
             entry["fix_suggestion"] = f.fix_suggestion
         results.append(entry)
-    return json.dumps({"findings": results, "total": len(results)}, indent=2)
+
+    summary = {sev.value: 0 for sev in Severity}
+    for f in findings:
+        summary[f.severity.value] += 1
+    summary["total"] = len(findings)
+
+    return json.dumps({"findings": results, "summary": summary}, indent=2)

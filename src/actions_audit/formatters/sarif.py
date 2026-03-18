@@ -27,7 +27,9 @@ def format_sarif(findings: list[Finding]) -> str:
             rules.append(
                 {
                     "id": rule_id,
+                    "name": rule_id.replace("-", " ").title().replace(" ", ""),
                     "shortDescription": {"text": rule_id.replace("-", " ").title()},
+                    "defaultConfiguration": {"level": SARIF_SEVERITY_MAP.get(f.severity, "note")},
                 }
             )
             seen_rules.add(rule_id)

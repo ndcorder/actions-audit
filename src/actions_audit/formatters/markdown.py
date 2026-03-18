@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from actions_audit.models import Finding
+from actions_audit.models import Finding, Severity
 
 
 def format_markdown(findings: list[Finding]) -> str:
@@ -10,6 +10,26 @@ def format_markdown(findings: list[Finding]) -> str:
     if not findings:
         return "No issues found."
 
+    # Summary table
+    counts = {sev: 0 for sev in Severity}
+    files: set[str] = set()
+    for f in findings:
+        counts[f.severity] += 1
+        files.add(str(f.file))
+
+    summary_lines = [
+        f"**Found {len(findings)} finding(s) in {len(files)} workflow(s)**",
+        "",
+        "| Severity | Count |",
+        "|-|-|",
+    ]
+    for sev in Severity:
+        c = counts[sev]
+        if c:
+            summary_lines.append(f"| {sev.value.upper()} | {c} |")
+    summary_lines.append("")
+
+    # Findings table
     lines = [
         "| Severity | Rule | File:Line | Message |",
         "|-|-|-|-|",
@@ -23,6 +43,4 @@ def format_markdown(findings: list[Finding]) -> str:
         msg = f.message.replace("|", "\\|")
         lines.append(f"| {sev} | {rule} | {loc} | {msg} |")
 
-    lines.append("")
-    lines.append(f"**Total: {len(findings)} issue(s)**")
-    return "\n".join(lines)
+    return "\n".join(summary_lines + lines)

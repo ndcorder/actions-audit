@@ -52,14 +52,18 @@ def format_text(findings: list[Finding]) -> str:
 
 def _summarize(findings: list[Finding]) -> str:
     counts: dict[str, int] = {}
+    files: set[str] = set()
     for f in findings:
         key = f.severity.value
         counts[key] = counts.get(key, 0) + 1
+        files.add(str(f.file))
 
     parts = []
     for sev in Severity:
         count = counts.get(sev.value, 0)
         if count:
-            parts.append(f"{count} {sev.value}")
+            color = SEVERITY_COLORS.get(sev, "")
+            parts.append(f"[{color}]{count} {sev.value}[/]")
     total = len(findings)
-    return f"Found {total} issue(s): {', '.join(parts)}."
+    file_count = len(files)
+    return f"Found {total} finding(s) in {file_count} workflow(s): {' · '.join(parts)}"
