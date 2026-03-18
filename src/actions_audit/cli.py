@@ -17,9 +17,10 @@ from actions_audit.config import (
 )
 from actions_audit.formatters import format_findings
 from actions_audit.github_api import GitHubClient
+from actions_audit.github_context import GitHubContext
 from actions_audit.models import Finding, RuleID
 from actions_audit.parser import parse_workflow
-from actions_audit.scanner import discover_workflows, scan_workflow
+from actions_audit.scanner import discover_workflows, get_changed_workflows, scan_workflow
 
 app = typer.Typer(
     name="actions-audit",
@@ -126,6 +127,10 @@ def scan(
     baseline: Path | None = typer.Option(
         None, "--baseline", help="JSON baseline file — only show new findings."
     ),
+    pr: int | None = typer.Option(None, "--pr", help="PR number to post findings as a comment."),
+    diff_base: str | None = typer.Option(
+        None, "--diff-base", help="Git ref to diff against (only scan changed workflows)."
+    ),
 ) -> None:
     """Scan GitHub Actions workflow files for security risks."""
     # Determine if single-file mode
@@ -159,6 +164,21 @@ def scan(
             if not quiet:
                 console.print("[yellow]No workflow files found.[/yellow]")
             raise typer.Exit(0)
+
+    # Filter to only changed files if --diff-base is set
+    if diff_base and not single_file:
+        changed = get_changed_workflows(scan_target, diff_base)
+        if changed is None:
+            if not quiet:
+                console.print(
+                    "[yellow]Warning: could not determine changed files, scanning all.[/yellow]"
+                )
+        else:
+            paths = [p for p in paths if p in changed]
+            if not paths:
+                if not quiet:
+                    console.print("[green]No changed workflow files to scan.[/green]")
+                raise typer.Exit(0)
 
     all_findings: list[Finding] = []
     fix_count = 0
@@ -202,8 +222,55 @@ def scan(
         output = format_findings(all_findings, fmt=format)
         typer.echo(output)
 
+    # Post PR comment if requested
+    if pr is not None:
+        _post_pr_comment(all_findings, pr, quiet)
+
     if all_findings:
         raise typer.Exit(1)
+
+
+def _post_pr_comment(findings: list[Finding], pr_number: int, quiet: bool) -> None:
+    """Post findings as a PR comment."""
+    import os
+
+    from actions_audit.formatters.github_pr import format_github_pr
+    from actions_audit.pr_commenter import PRCommenter
+
+    ctx = GitHubContext.from_env()
+    if ctx is None:
+        # Not in GitHub Actions — require env vars
+        token = os.environ.get("GITHUB_TOKEN", "")
+        repository = os.environ.get("GITHUB_REPOSITORY", "")
+        if not token or not repository:
+            console.print(
+                "[red]Error: --pr requires GITHUB_TOKEN and GITHUB_REPOSITORY "
+                "environment variables when not running in GitHub Actions.[/red]"
+            )
+            return
+        ctx = GitHubContext(
+            token=token,
+            repository=repository,
+            event_name="",
+            pr_number=pr_number,
+            sha="",
+            ref="",
+            server_url="https://github.com",
+            api_url="https://api.github.com",
+        )
+    else:
+        ctx.pr_number = pr_number
+
+    body = format_github_pr(findings)
+    commenter = PRCommenter(ctx)
+    try:
+        commenter.post_or_update(body)
+        if not quiet:
+            console.print("[green]PR comment posted.[/green]")
+    except Exception as e:
+        console.print(f"[red]Failed to post PR comment: {e}[/red]")
+    finally:
+        commenter.close()
 
 
 @app.command()

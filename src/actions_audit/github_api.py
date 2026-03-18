@@ -17,13 +17,14 @@ _BACKOFF_BASE = 1.0
 class GitHubClient:
     """Client for GitHub REST API with response caching."""
 
-    def __init__(self, token: str | None = None) -> None:
+    def __init__(self, token: str | None = None, base_url: str = "https://api.github.com") -> None:
         self.token = token or os.environ.get("GITHUB_TOKEN")
+        self._base_url = base_url
         headers = {"Accept": "application/vnd.github.v3+json"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         self._client = httpx.Client(
-            base_url="https://api.github.com",
+            base_url=base_url,
             headers=headers,
             timeout=10.0,
         )
@@ -159,6 +160,69 @@ class GitHubClient:
             return data
 
         return None
+
+    def get_json(self, path: str) -> dict | list | None:
+        """GET a JSON endpoint, returning the parsed response."""
+        return self._get(path)
+
+    def post_json(self, path: str, data: dict) -> dict | None:
+        """POST JSON data to an endpoint."""
+        return self._mutate("POST", path, data)
+
+    def patch_json(self, path: str, data: dict) -> dict | None:
+        """PATCH JSON data to an endpoint."""
+        return self._mutate("PATCH", path, data)
+
+    def _mutate(self, method: str, path: str, data: dict) -> dict | None:
+        """Execute a POST or PATCH request with retry on transient errors."""
+        last_resp: httpx.Response | None = None
+        for attempt in range(_MAX_RETRIES):
+            try:
+                resp = self._client.request(method, path, json=data)
+                last_resp = resp
+                self._check_rate_limit(resp)
+
+                if resp.status_code in (401, 403):
+                    logger.warning("GitHub API %s %s returned %d.", method, path, resp.status_code)
+                    return None
+
+                if resp.status_code >= 500:
+                    if attempt < _MAX_RETRIES - 1:
+                        delay = _BACKOFF_BASE * (2**attempt)
+                        logger.warning(
+                            "GitHub API %s returned %d, retrying in %.1fs.",
+                            method,
+                            resp.status_code,
+                            delay,
+                        )
+                        time.sleep(delay)
+                        continue
+                    return None
+
+                if resp.status_code in (200, 201):
+                    return resp.json()
+                return None
+
+            except httpx.HTTPError as exc:
+                last_resp = None
+                if attempt < _MAX_RETRIES - 1:
+                    delay = _BACKOFF_BASE * (2**attempt)
+                    logger.warning(
+                        "GitHub API %s failed (%s), retrying in %.1fs.",
+                        method,
+                        exc,
+                        delay,
+                    )
+                    time.sleep(delay)
+                else:
+                    logger.warning(
+                        "GitHub API %s failed after %d attempts: %s",
+                        method,
+                        _MAX_RETRIES,
+                        exc,
+                    )
+
+        return last_resp.json() if last_resp and last_resp.status_code in (200, 201) else None
 
     def is_verified_org(self, owner: str) -> bool:
         """Check if an org is verified on GitHub."""

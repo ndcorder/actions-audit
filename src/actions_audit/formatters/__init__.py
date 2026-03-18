@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from actions_audit.formatters.github_pr import format_github_pr
 from actions_audit.formatters.json_fmt import format_json
 from actions_audit.formatters.markdown import format_markdown
 from actions_audit.formatters.sarif import format_sarif
@@ -13,6 +14,7 @@ FORMATTERS = {
     "json": format_json,
     "sarif": format_sarif,
     "markdown": format_markdown,
+    "github-pr": format_github_pr,
 }
 
 

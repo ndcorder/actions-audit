@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import subprocess
 from pathlib import Path
 
 from actions_audit.config import Config
@@ -89,6 +90,22 @@ def scan_workflow(
         findings = [f for f in findings if severity_order.index(f.severity) <= max_index]
 
     return findings
+
+
+def get_changed_workflows(directory: Path, base_ref: str) -> set[Path] | None:
+    """Return workflow files changed since base_ref, or None if git unavailable."""
+    try:
+        result = subprocess.run(
+            ["git", "diff", "--name-only", base_ref, "--", ".github/workflows/"],
+            capture_output=True,
+            text=True,
+            cwd=directory,
+        )
+        if result.returncode != 0:
+            return None
+        return {directory / p.strip() for p in result.stdout.strip().splitlines() if p.strip()}
+    except FileNotFoundError:
+        return None
 
 
 def scan_directory(
