@@ -1,54 +1,57 @@
-"""Auto-pinning: replace mutable tags with SHA hashes."""
+"""Fix orchestrator: applies per-rule fixers to workflow files."""
 
 from __future__ import annotations
 
-import re
+import difflib
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from actions_audit.github_api import GitHubClient
-from actions_audit.models import Finding, RuleID
+from actions_audit.models import Finding
+
+FixerFunc = Callable[[str, list[Finding], GitHubClient | None], tuple[str, list[str]]]
 
 
-def fix_workflow(path: Path, findings: list[Finding], client: GitHubClient) -> str | None:
-    """Generate a fixed version of a workflow file with pinned SHA hashes.
+@dataclass
+class FixResult:
+    path: Path
+    original: str
+    fixed: str
+    changes: list[str] = field(default_factory=list)
 
-    Returns the fixed content, or None if no changes were made.
-    """
-    content = path.read_text(encoding="utf-8")
-    mutable_findings = [f for f in findings if f.rule_id == RuleID.MUTABLE_TAG and f.action_ref]
+    @property
+    def has_changes(self) -> bool:
+        return self.original != self.fixed
 
-    if not mutable_findings:
-        return None
-
-    replacements: dict[str, str] = {}
-
-    for finding in mutable_findings:
-        ref = finding.action_ref
-        if ref is None or ref.raw in replacements:
-            continue
-        sha = client.resolve_ref_to_sha(ref.owner, ref.repo, ref.ref)
-        if sha:
-            pinned = f"{ref.full_name}@{sha}  # {ref.ref}"
-            replacements[ref.raw] = pinned
-
-    if not replacements:
-        return None
-
-    fixed = content
-    for old, new in replacements.items():
-        fixed = re.sub(
-            rf"uses:\s*{re.escape(old)}",
-            f"uses: {new}",
-            fixed,
+    def as_diff(self) -> str:
+        return "".join(
+            difflib.unified_diff(
+                self.original.splitlines(keepends=True),
+                self.fixed.splitlines(keepends=True),
+                fromfile=str(self.path),
+                tofile=str(self.path) + " (fixed)",
+            )
         )
 
-    return fixed if fixed != content else None
+
+def _get_fixers() -> list[FixerFunc]:
+    from actions_audit.rules.mutable_tags import fix as mutable_tags_fix
+    from actions_audit.rules.patterns import fix as patterns_fix
+    from actions_audit.rules.permissions import fix as permissions_fix
+
+    return [mutable_tags_fix, permissions_fix, patterns_fix]
 
 
-def apply_fixes(path: Path, findings: list[Finding], client: GitHubClient) -> bool:
-    """Fix a workflow file in-place. Returns True if changes were made."""
-    fixed = fix_workflow(path, findings, client)
-    if fixed is None:
-        return False
-    path.write_text(fixed, encoding="utf-8")
-    return True
+def apply_all_fixes(
+    path: Path,
+    findings: list[Finding],
+    client: GitHubClient | None = None,
+) -> FixResult:
+    original = path.read_text(encoding="utf-8")
+    content = original
+    all_changes: list[str] = []
+    for fixer_fn in _get_fixers():
+        content, changes = fixer_fn(content, findings, client)
+        all_changes.extend(changes)
+    return FixResult(path=path, original=original, fixed=content, changes=all_changes)

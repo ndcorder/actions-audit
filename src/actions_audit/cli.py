@@ -33,7 +33,8 @@ def scan(
         dir_okay=True,
         file_okay=False,
     ),
-    fix: bool = typer.Option(False, "--fix", help="Auto-pin mutable tags to SHA hashes."),
+    fix: bool = typer.Option(False, "--fix", help="Auto-fix security findings where possible."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show fixes without applying them."),
     format: str = typer.Option(
         "text", "--format", "-f", help="Output format: text, json, sarif, markdown."
     ),
@@ -58,8 +59,7 @@ def scan(
     if not no_network:
         client = GitHubClient()
     elif fix:
-        console.print("[yellow]Warning: --fix requires network access. Ignoring --fix.[/yellow]")
-        fix = False
+        console.print("[yellow]Warning: --fix without network skips SHA pinning.[/yellow]")
 
     # Merge CLI overrides
     merge_cli_overrides(config, severity=severity, client=client)
@@ -70,6 +70,7 @@ def scan(
         raise typer.Exit(0)
 
     all_findings = []
+    fix_count = 0
     for path in paths:
         try:
             workflow = parse_workflow(path)
@@ -81,10 +82,19 @@ def scan(
         all_findings.extend(findings)
 
         if fix and findings:
-            from actions_audit.fixer import apply_fixes
+            from actions_audit.fixer import apply_all_fixes
 
-            if config.client and apply_fixes(path, findings, config.client):
-                console.print(f"[green]Fixed: {path}[/green]")
+            result = apply_all_fixes(path, findings, client)
+            if result.has_changes:
+                if dry_run:
+                    console.print(result.as_diff(), highlight=False)
+                else:
+                    path.write_text(result.fixed, encoding="utf-8")
+                    console.print(f"[green]Fixed: {path}[/green]")
+                fix_count += 1
+
+    if fix and dry_run and fix_count:
+        console.print(f"[cyan]Would fix {fix_count} file(s) (dry run)[/cyan]")
 
     if client:
         client.close()
