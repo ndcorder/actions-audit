@@ -1,5 +1,6 @@
 """Tests for the scanner module."""
 
+from actions_audit.config import Config
 from actions_audit.models import Severity
 from actions_audit.parser import parse_workflow_string
 from actions_audit.scanner import discover_workflows, scan_directory, scan_workflow
@@ -41,7 +42,8 @@ def test_scan_workflow_finds_issues():
 def test_scan_workflow_severity_filter():
     wf = parse_workflow_string(SAMPLE_WORKFLOW)
     all_findings = scan_workflow(wf)
-    high_findings = scan_workflow(wf, min_severity=Severity.HIGH)
+    high_config = Config(severity=Severity.HIGH)
+    high_findings = scan_workflow(wf, config=high_config)
     assert len(high_findings) <= len(all_findings)
 
 

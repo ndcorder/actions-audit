@@ -7,9 +7,9 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
+from actions_audit.config import STARTER_CONFIG, load_config, merge_cli_overrides
 from actions_audit.formatters import format_findings
 from actions_audit.github_api import GitHubClient
-from actions_audit.models import Severity
 from actions_audit.parser import parse_workflow
 from actions_audit.scanner import discover_workflows, scan_workflow
 
@@ -43,20 +43,31 @@ def scan(
     no_network: bool = typer.Option(
         False, "--no-network", help="Skip rules that require network access."
     ),
+    config_path: Path | None = typer.Option(
+        None, "--config", help="Path to .actions-audit.yml configuration file."
+    ),
 ) -> None:
     """Scan GitHub Actions workflow files for security risks."""
-    paths = discover_workflows(directory)
-    if not paths:
-        console.print("[yellow]No workflow files found.[/yellow]")
-        raise typer.Exit(0)
+    # Load config
+    if config_path is None:
+        config_path = directory / ".actions-audit.yml"
+    config = load_config(config_path)
 
-    min_severity = Severity(severity) if severity else None
+    # Set up client
     client: GitHubClient | None = None
     if not no_network:
         client = GitHubClient()
     elif fix:
         console.print("[yellow]Warning: --fix requires network access. Ignoring --fix.[/yellow]")
         fix = False
+
+    # Merge CLI overrides
+    merge_cli_overrides(config, severity=severity, client=client)
+
+    paths = discover_workflows(directory, config=config)
+    if not paths:
+        console.print("[yellow]No workflow files found.[/yellow]")
+        raise typer.Exit(0)
 
     all_findings = []
     for path in paths:
@@ -66,13 +77,13 @@ def scan(
             console.print(f"[red]Error parsing {path}: {e}[/red]")
             continue
 
-        findings = scan_workflow(workflow, client=client, min_severity=min_severity)
+        findings = scan_workflow(workflow, config=config)
         all_findings.extend(findings)
 
         if fix and findings:
             from actions_audit.fixer import apply_fixes
 
-            if client and apply_fixes(path, findings, client):
+            if config.client and apply_fixes(path, findings, config.client):
                 console.print(f"[green]Fixed: {path}[/green]")
 
     if client:
@@ -83,6 +94,25 @@ def scan(
 
     if all_findings:
         raise typer.Exit(1)
+
+
+@app.command()
+def init(
+    directory: Path = typer.Argument(
+        Path("."),
+        help="Directory to create configuration file in.",
+        exists=True,
+        dir_okay=True,
+        file_okay=False,
+    ),
+) -> None:
+    """Generate a starter .actions-audit.yml configuration file."""
+    config_file = directory / ".actions-audit.yml"
+    if config_file.exists():
+        console.print(f"[yellow]Config file already exists: {config_file}[/yellow]")
+        raise typer.Exit(1)
+    config_file.write_text(STARTER_CONFIG, encoding="utf-8")
+    console.print(f"[green]Created {config_file}[/green]")
 
 
 @advisories_app.command("update")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import yaml
@@ -67,7 +68,7 @@ def parse_workflow_string(text: str, path: Path | None = None) -> Workflow:
 
     jobs = [_parse_job(jid, jdata) for jid, jdata in jobs_raw.items() if isinstance(jdata, dict)]
 
-    return Workflow(
+    workflow = Workflow(
         name=raw.get("name"),
         path=path or Path("<string>"),
         on=raw.get("on", raw.get(True, {})),
@@ -76,3 +77,30 @@ def parse_workflow_string(text: str, path: Path | None = None) -> Workflow:
         env=raw.get("env", {}),
         raw=raw,
     )
+    _annotate_uses_comments(workflow, text)
+    return workflow
+
+
+def _annotate_uses_comments(workflow: Workflow, text: str) -> None:
+    lines = text.splitlines()
+    for job in workflow.jobs:
+        for step in job.steps:
+            if not step.uses:
+                continue
+            for offset in range(0, 20):
+                line_idx = step.line - 1 + offset
+                if line_idx >= len(lines):
+                    break
+                line = lines[line_idx]
+                if not re.match(r"\s*-?\s*uses\s*:", line):
+                    continue
+                if step.uses not in line:
+                    continue
+                hash_idx = line.rfind("#")
+                if hash_idx == -1:
+                    break
+                before = line[:hash_idx]
+                if before.count('"') % 2 != 0 or before.count("'") % 2 != 0:
+                    break
+                step.comment = line[hash_idx + 1 :].strip()
+                break

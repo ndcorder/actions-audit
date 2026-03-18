@@ -89,6 +89,7 @@ class Step:
     env: dict[str, str]
     line: int
     raw: dict[str, Any]
+    comment: str | None = None
 
 
 @dataclass
