@@ -1,0 +1,60 @@
+name: Reusable Workflow Caller
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/shared-build.yml
+    with:
+      artifact-name: dist-package
+      python-version: "3.12"
+      enable-cache: true
+    secrets:
+      pypi-token: ${{ secrets.PYPI_API_TOKEN }}
+      signing-key: ${{ secrets.GPG_SIGNING_KEY }}
+
+  test-integration:
+    needs: build
+    uses: org/shared-workflows/.github/workflows/shared-test.yml@main
+    secrets: inherit
+
+  test-e2e:
+    needs: build
+    uses: org/shared-workflows/.github/workflows/shared-e2e.yml@a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2
+    with:
+      browser: chromium
+      base-url: https://staging.example.com
+      retries: 2
+    secrets:
+      test-api-key: ${{ secrets.E2E_API_KEY }}
+
+  deploy:
+    needs: [test-integration, test-e2e]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    uses: org/shared-workflows/.github/workflows/shared-deploy.yml@v1
+    with:
+      environment: production
+      version: ${{ needs.build.outputs.version }}
+      rollback-on-failure: true
+    secrets:
+      aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      deploy-webhook-url: ${{ secrets.SLACK_DEPLOY_WEBHOOK }}
+
+  notify:
+    needs: [deploy]
+    if: always()
+    uses: ./.github/workflows/shared-notify.yml
+    with:
+      status: ${{ needs.deploy.result }}
+      channel: "#deployments"
+    secrets:
+      slack-token: ${{ secrets.SLACK_BOT_TOKEN }}

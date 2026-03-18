@@ -22,7 +22,7 @@ jobs:
       - name: Install dependencies
         run: uv sync
       - name: Run tests
-        run: uv run pytest --cov=actions_audit --cov-report=xml
+        run: uv run pytest --cov=actions_audit --cov-report=xml --cov-fail-under=85
       - name: Run linter
         run: uv run ruff check .
       - name: Check formatting

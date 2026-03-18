@@ -1,0 +1,161 @@
+name: Multiline Run Blocks
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  APP_NAME: myservice
+  REGION: us-east-1
+
+jobs:
+  literal-block:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Literal block scalar (pipe)
+        run: |
+          echo "Starting build process"
+          echo "App: ${{ env.APP_NAME }}"
+          echo "Region: ${{ env.REGION }}"
+
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install -e ".[dev]"
+
+          echo "Build complete"
+
+  folded-block:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Folded block scalar (greater-than)
+        run: >
+          curl -sSL
+          --retry 3
+          --retry-delay 5
+          -H "Authorization: Bearer ${{ secrets.API_TOKEN }}"
+          -H "Content-Type: application/json"
+          -o response.json
+          "https://api.example.com/v1/builds?app=${{ env.APP_NAME }}"
+
+  literal-strip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Literal block with strip chomp indicator
+        run: |-
+          COMMIT_SHA=$(git rev-parse --short HEAD)
+          BRANCH_NAME=$(git rev-parse --abbrev-ref HEAD)
+          BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          echo "sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "branch=${BRANCH_NAME}" >> "$GITHUB_OUTPUT"
+          echo "date=${BUILD_DATE}" >> "$GITHUB_OUTPUT"
+        id: metadata
+
+  env-and-substitution:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://localhost:5432/testdb
+      CACHE_TTL: "3600"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run with env vars and command substitution
+        env:
+          TIMESTAMP: ${{ github.event.head_commit.timestamp }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          HOSTNAME=$(hostname)
+          KERNEL=$(uname -r)
+          NPROC=$(nproc)
+          MEM_TOTAL=$(free -h | awk '/^Mem:/{print $2}')
+
+          echo "=== Environment ==="
+          echo "Host: ${HOSTNAME}"
+          echo "Kernel: ${KERNEL}"
+          echo "CPUs: ${NPROC}"
+          echo "Memory: ${MEM_TOTAL}"
+          echo "Database: ${DATABASE_URL}"
+          echo "Cache TTL: ${CACHE_TTL}s"
+          echo "Run ID: ${RUN_ID}"
+          echo "Timestamp: ${TIMESTAMP}"
+
+  shell-conditionals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Nested if/then/else in shell
+        env:
+          DEPLOY_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
+        run: |
+          set -euo pipefail
+
+          if [ -f "pyproject.toml" ]; then
+            echo "Python project detected"
+            if command -v uv &> /dev/null; then
+              echo "Using uv for installation"
+              uv pip install -e ".[dev]"
+            else
+              echo "Falling back to pip"
+              pip install -e ".[dev]"
+            fi
+          elif [ -f "package.json" ]; then
+            echo "Node project detected"
+            if [ -f "pnpm-lock.yaml" ]; then
+              npm install -g pnpm
+              pnpm install --frozen-lockfile
+            elif [ -f "yarn.lock" ]; then
+              corepack enable
+              yarn install --immutable
+            else
+              npm ci
+            fi
+          else
+            echo "Unknown project type"
+            exit 1
+          fi
+
+          case "${DEPLOY_ENV}" in
+            production)
+              echo "Running production checks"
+              ;;
+            staging)
+              echo "Running staging checks"
+              ;;
+            *)
+              echo "Unknown environment: ${DEPLOY_ENV}"
+              exit 1
+              ;;
+          esac
+
+  heredoc-and-multiline-env:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Generate config with heredoc
+        run: |
+          cat > config.json <<'JSONEOF'
+          {
+            "app": "${{ env.APP_NAME }}",
+            "version": "1.0.0",
+            "features": {
+              "caching": true,
+              "telemetry": false
+            }
+          }
+          JSONEOF
+
+          cat config.json
+          echo "Config file generated"
+      - name: Set multiline output
+        id: multiline
+        run: |
+          {
+            echo "changelog<<EOF"
+            git log --oneline -10
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
