@@ -6,7 +6,18 @@ from collections.abc import Callable
 
 from actions_audit.config import Config
 from actions_audit.models import Finding, Workflow
-from actions_audit.rules import advisories, creators, mutable_tags, patterns, permissions
+from actions_audit.rules import (
+    advisories,
+    artifacts,
+    cache,
+    creators,
+    defaults,
+    docker,
+    mutable_tags,
+    patterns,
+    permissions,
+    runners,
+)
 
 RuleFunc = Callable[[Workflow], list[Finding]]
 
@@ -22,10 +33,30 @@ def get_all_rules(config: Config | None = None) -> list[RuleFunc]:
     # (function, rule_ids_it_produces)
     all_rules: list[tuple[RuleFunc, list[str]]] = [
         (mutable_tags.check, ["mutable-tag"]),
-        (permissions.check, ["missing-permissions", "broad-permissions"]),
-        (patterns.check, ["pr-target-checkout", "script-injection", "workflow-run-abuse"]),
+        (
+            permissions.check,
+            [
+                "missing-permissions",
+                "broad-permissions",
+                "excessive-token-scope",
+            ],
+        ),
+        (
+            patterns.check,
+            [
+                "pr-target-checkout",
+                "script-injection",
+                "workflow-run-abuse",
+                "continue-on-error-security",
+            ],
+        ),
         (advisories.check, ["vulnerable-action"]),
         (creator_func, ["unverified-creator"]),
+        (docker.check, ["unpinned-docker"]),
+        (defaults.check, ["dangerous-defaults"]),
+        (runners.check, ["self-hosted-runner-risk"]),
+        (cache.check, ["cache-poisoning"]),
+        (artifacts.check, ["artifact-poisoning"]),
     ]
 
     if config:

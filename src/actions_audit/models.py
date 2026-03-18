@@ -31,6 +31,13 @@ class RuleID(str, Enum):
     SCRIPT_INJECTION = "script-injection"
     WORKFLOW_RUN_ABUSE = "workflow-run-abuse"
     UNVERIFIED_CREATOR = "unverified-creator"
+    UNPINNED_DOCKER = "unpinned-docker"
+    DANGEROUS_DEFAULTS = "dangerous-defaults"
+    EXCESSIVE_TOKEN_SCOPE = "excessive-token-scope"
+    SELF_HOSTED_RUNNER_RISK = "self-hosted-runner-risk"
+    CACHE_POISONING = "cache-poisoning"
+    ARTIFACT_POISONING = "artifact-poisoning"
+    CONTINUE_ON_ERROR_SECURITY = "continue-on-error-security"
 
 
 @dataclass

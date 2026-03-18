@@ -133,3 +133,62 @@ jobs:
 """)
     findings = check(wf)
     assert not any(f.rule_id == RuleID.WORKFLOW_RUN_ABUSE for f in findings)
+
+
+def test_continue_on_error_security_action(parse_yaml):
+    wf = parse_yaml("""
+name: Security
+on: push
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: github/codeql-action/analyze@v3
+        continue-on-error: true
+""")
+    findings = check(wf)
+    assert any(f.rule_id == RuleID.CONTINUE_ON_ERROR_SECURITY for f in findings)
+
+
+def test_continue_on_error_non_security_ok(parse_yaml):
+    wf = parse_yaml("""
+name: CI
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+""")
+    findings = check(wf)
+    assert not any(f.rule_id == RuleID.CONTINUE_ON_ERROR_SECURITY for f in findings)
+
+
+def test_security_action_without_continue_on_error_ok(parse_yaml):
+    wf = parse_yaml("""
+name: Security
+on: push
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: github/codeql-action/analyze@v3
+""")
+    findings = check(wf)
+    assert not any(f.rule_id == RuleID.CONTINUE_ON_ERROR_SECURITY for f in findings)
+
+
+def test_continue_on_error_trivy(parse_yaml):
+    wf = parse_yaml("""
+name: Security
+on: push
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aquasecurity/trivy-action@v0.20
+        continue-on-error: true
+""")
+    findings = check(wf)
+    assert any(f.rule_id == RuleID.CONTINUE_ON_ERROR_SECURITY for f in findings)

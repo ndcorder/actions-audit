@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from actions_audit.models import Finding, RuleID, Severity, Workflow
+from actions_audit.models import ActionRef, Finding, Job, RuleID, Severity, Workflow
 
 BROAD_PERMISSIONS = {
     "contents": "write",
@@ -13,8 +13,21 @@ BROAD_PERMISSIONS = {
 }
 
 
+_OIDC_ACTIONS = {
+    "aws-actions/configure-aws-credentials",
+    "google-github-actions/auth",
+    "azure/login",
+    "hashicorp/vault-action",
+}
+
+_PUBLISH_ACTIONS = {
+    "docker/build-push-action",
+}
+
+
 def check(workflow: Workflow) -> list[Finding]:
     findings: list[Finding] = []
+    _check_excessive_token_scope(workflow, findings)
 
     if workflow.permissions is None:
         has_job_perms = all(job.permissions is not None for job in workflow.jobs)
@@ -90,3 +103,64 @@ def _check_permissions_value(
                     fix_suggestion=f"Change '{scope}: write' to '{scope}: read' if possible.",
                 )
             )
+
+
+def _check_excessive_token_scope(workflow: Workflow, findings: list[Finding]) -> None:
+    for job in workflow.jobs:
+        perms = _effective_permissions(job, workflow)
+        if not isinstance(perms, dict):
+            continue
+
+        step_actions = _collect_step_actions(job)
+
+        if perms.get("id-token") == "write":
+            if not step_actions & _OIDC_ACTIONS:
+                findings.append(
+                    Finding(
+                        rule_id=RuleID.EXCESSIVE_TOKEN_SCOPE,
+                        severity=Severity.MEDIUM,
+                        message=(
+                            f"Job '{job.id}' has 'id-token: write' but no OIDC actions. "
+                            f"The id-token permission should only be granted when needed."
+                        ),
+                        file=workflow.path,
+                        line=job.line,
+                        fix_suggestion=(
+                            "Remove 'id-token: write' if no OIDC authentication is needed."
+                        ),
+                    )
+                )
+
+        if perms.get("packages") == "write":
+            if not step_actions & _PUBLISH_ACTIONS:
+                findings.append(
+                    Finding(
+                        rule_id=RuleID.EXCESSIVE_TOKEN_SCOPE,
+                        severity=Severity.MEDIUM,
+                        message=(
+                            f"Job '{job.id}' has 'packages: write' but no publishing actions. "
+                            f"The packages permission should only be granted when needed."
+                        ),
+                        file=workflow.path,
+                        line=job.line,
+                        fix_suggestion=(
+                            "Remove 'packages: write' if no package publishing is needed."
+                        ),
+                    )
+                )
+
+
+def _effective_permissions(job: Job, workflow: Workflow) -> dict[str, str] | str | None:
+    if job.permissions is not None:
+        return job.permissions
+    return workflow.permissions
+
+
+def _collect_step_actions(job: Job) -> set[str]:
+    actions: set[str] = set()
+    for step in job.steps:
+        if step.uses:
+            ref = ActionRef.parse(step.uses)
+            if ref:
+                actions.add(ref.full_name)
+    return actions

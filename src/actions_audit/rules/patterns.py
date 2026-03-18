@@ -16,11 +16,23 @@ INJECTION_PATTERN = re.compile(
 DANGEROUS_CONTEXTS = re.compile(r"\$\{\{\s*github\.event\.\S+\s*\}\}")
 
 
+_SECURITY_ACTIONS = {
+    "github/codeql-action",
+    "ossf/scorecard-action",
+    "aquasecurity/trivy-action",
+    "snyk/actions",
+    "actions/dependency-review-action",
+    "securego/gosec",
+    "returntocorp/semgrep",
+}
+
+
 def check(workflow: Workflow) -> list[Finding]:
     findings: list[Finding] = []
     _check_pr_target_checkout(workflow, findings)
     _check_script_injection(workflow, findings)
     _check_workflow_run_abuse(workflow, findings)
+    _check_continue_on_error_security(workflow, findings)
     return findings
 
 
@@ -133,3 +145,33 @@ def _check_workflow_run_abuse(workflow: Workflow, findings: list[Finding]) -> No
                                     ),
                                 )
                             )
+
+
+def _check_continue_on_error_security(workflow: Workflow, findings: list[Finding]) -> None:
+    for job in workflow.jobs:
+        for step in job.steps:
+            if not step.raw.get("continue-on-error"):
+                continue
+            if not step.uses:
+                continue
+            ref = ActionRef.parse(step.uses)
+            if ref is None:
+                continue
+            if any(ref.full_name.startswith(sa) for sa in _SECURITY_ACTIONS):
+                findings.append(
+                    Finding(
+                        rule_id=RuleID.CONTINUE_ON_ERROR_SECURITY,
+                        severity=Severity.MEDIUM,
+                        message=(
+                            f"Security action '{ref.full_name}' has 'continue-on-error: true'. "
+                            f"Security scan failures will not block the pipeline."
+                        ),
+                        file=workflow.path,
+                        line=step.line,
+                        action_ref=ref,
+                        fix_suggestion=(
+                            "Remove `continue-on-error` from security scanning steps "
+                            "— failures should block the pipeline."
+                        ),
+                    )
+                )

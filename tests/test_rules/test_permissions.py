@@ -117,3 +117,92 @@ jobs:
     findings = check(wf)
     missing = [f for f in findings if f.rule_id == RuleID.MISSING_PERMISSIONS]
     assert len(missing) == 0
+
+
+def test_excessive_id_token_no_oidc(parse_yaml):
+    wf = parse_yaml("""
+name: CI
+on: push
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+""")
+    findings = check(wf)
+    excessive = [f for f in findings if f.rule_id == RuleID.EXCESSIVE_TOKEN_SCOPE]
+    assert len(excessive) == 1
+    assert "id-token" in excessive[0].message
+
+
+def test_id_token_with_oidc_action_ok(parse_yaml):
+    wf = parse_yaml("""
+name: Deploy
+on: push
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+""")
+    findings = check(wf)
+    excessive = [f for f in findings if f.rule_id == RuleID.EXCESSIVE_TOKEN_SCOPE]
+    assert len(excessive) == 0
+
+
+def test_excessive_packages_write_no_publish(parse_yaml):
+    wf = parse_yaml("""
+name: CI
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+""")
+    findings = check(wf)
+    excessive = [f for f in findings if f.rule_id == RuleID.EXCESSIVE_TOKEN_SCOPE]
+    assert len(excessive) == 1
+    assert "packages" in excessive[0].message
+
+
+def test_packages_write_with_docker_push_ok(parse_yaml):
+    wf = parse_yaml("""
+name: Publish
+on: push
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/build-push-action@v5
+""")
+    findings = check(wf)
+    excessive = [f for f in findings if f.rule_id == RuleID.EXCESSIVE_TOKEN_SCOPE]
+    assert len(excessive) == 0
+
+
+def test_workflow_level_permissions_fallback(parse_yaml):
+    wf = parse_yaml("""
+name: CI
+on: push
+permissions:
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+""")
+    findings = check(wf)
+    excessive = [f for f in findings if f.rule_id == RuleID.EXCESSIVE_TOKEN_SCOPE]
+    assert len(excessive) == 1
